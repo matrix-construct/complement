@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -161,6 +162,31 @@ func (gs *gapFillServer) makeGapFillRoom(t *testing.T, joiner *client.CSAPI) (ro
 	joiner.MustJoinRoom(t, room.RoomID, []spec.ServerName{gs.srv.ServerName()})
 	joiner.MustSyncUntil(t, client.SyncReq{}, client.SyncJoinedTo(joiner.UserID, room.RoomID))
 	return room, charlie, mallory
+}
+
+// mustWithhold asserts that the homeserver holds an event and keeps it from its
+// clients. The 404 alone would also pass for a homeserver that discarded the
+// event or never saw it, so the event is fetched over federation as well.
+func (gs *gapFillServer) mustWithhold(
+	t *testing.T, deployment complement.Deployment, hs spec.ServerName, user *client.CSAPI, room *federation.ServerRoom, ev gomatrixserverlib.PDU,
+) {
+	t.Helper()
+	res := user.Do(t, "GET",
+		[]string{"_matrix", "client", "v3", "rooms", room.RoomID, "event", ev.EventID()},
+	)
+	must.MatchResponse(t, res, match.HTTPResponse{
+		StatusCode: http.StatusNotFound,
+		JSON:       []match.JSON{match.JSONKeyEqual("errcode", "M_NOT_FOUND")},
+	})
+
+	txn, err := gs.srv.FederationClient(deployment).GetEvent(
+		context.Background(), gs.srv.ServerName(), hs, ev.EventID(),
+	)
+	must.NotError(t, "the withheld event is not served over federation", err)
+	must.Equal(t, len(txn.PDUs), 1, "unexpected number of events returned")
+	held, err := gomatrixserverlib.MustGetRoomVersion(room.Version).NewEventFromUntrustedJSON(txn.PDUs[0])
+	must.NotError(t, "the withheld event does not parse", err)
+	must.Equal(t, held.EventID(), ev.EventID(), "unexpected event returned")
 }
 
 // missingEventsResponder answers /get_missing_events with exactly the given
@@ -543,14 +569,10 @@ func TestGapFillingDeepChain(t *testing.T) {
 	content = alice.MustGetStateEventContent(t, room.RoomID, spec.MRoomMember, daniel)
 	must.MatchGJSON(t, content, match.JSONKeyEqual("membership", "join"))
 
-	// The unauthorized run stays retrievable as stored events even though it
-	// never integrated.
+	// The unauthorized run stays stored even though it never integrated, and
+	// clients cannot fetch it by ID.
 	for _, ev := range unauthorized {
-		res := alice.MustDo(t, "GET",
-			[]string{"_matrix", "client", "v3", "rooms", room.RoomID, "event", ev.EventID()},
-		)
-		body := must.ParseJSON(t, res.Body)
-		must.Equal(t, body.Get("event_id").Str, ev.EventID(), "unexpected event returned")
+		gs.mustWithhold(t, deployment, hs1, alice, room, ev)
 	}
 }
 
@@ -803,8 +825,8 @@ type manufacturedGap struct {
 // assumption: the branch is only excluded when the trunk revokes mallory's
 // membership. That authorized arm is also what separates soft failure from
 // rejection here. Retrievability does not: a rejected event may be stored and
-// served by ID just the same, so the /event lookup in the banned arm records
-// only that the message survived, never why it was withheld.
+// served to other servers by ID just the same, so the federation lookup in the
+// banned arm records only that the message survived, never why it was withheld.
 //
 // DAG in both arms, forking at alice's join:
 //
@@ -926,17 +948,13 @@ func TestGapFillingManufacturedGapSoftFail(t *testing.T) {
 				t.Errorf("authorized event %s is missing from the timeline: the soft failure cascaded", ev.EventID())
 			}
 		}
-		// The message is still addressable by ID after being withheld. This
-		// records what happened to the event, not which verdict produced it:
-		// a rejected event may be retrievable this way too, so retrievability
-		// is not what tells soft failure and rejection apart. That is the job
-		// of the control arm below, where the identical branch integrates
-		// once the trunk no longer revokes mallory's membership.
-		must.Equal(t,
-			alice.MustGetEvent(t, gap.room.RoomID, gap.message.EventID()).Get("event_id").Str,
-			gap.message.EventID(),
-			"the withheld message is no longer retrievable by event ID",
-		)
+		// The message is still stored after being withheld. This records what
+		// happened to the event, not which verdict produced it: a rejected
+		// event may be stored and served this way too, so it is not what tells
+		// soft failure and rejection apart. That is the job of the control arm
+		// below, where the identical branch integrates once the trunk no
+		// longer revokes mallory's membership.
+		gs.mustWithhold(t, deployment, hs1, alice, gap.room, gap.message)
 
 		content := alice.MustGetStateEventContent(t, gap.room.RoomID, spec.MRoomMember, gap.mallory)
 		must.MatchGJSON(t, content, match.JSONKeyEqual("membership", "ban"))
