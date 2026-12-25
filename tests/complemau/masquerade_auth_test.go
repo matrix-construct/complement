@@ -184,13 +184,11 @@ func TestComplemauMasqueradeAuthentication(t *testing.T) {
 		})
 
 		t.Run("unknown device", func(t *testing.T) {
-			// Synapse uses UNKNOWN_DEVICE. tuwunel exposes the Matrix
-			// M_INVALID_PARAM errcode for the same condition.
 			mustMatchComplemauMasqueradeResponse(
 				t,
 				bridgeClient,
 				http.StatusBadRequest,
-				[]match.JSON{match.JSONKeyEqual("errcode", "M_INVALID_PARAM")},
+				[]match.JSON{match.JSONKeyEqual("errcode", "M_UNKNOWN_DEVICE")},
 				asUserDevice(deviceGhostID, "NOT_A_REAL_DEVICE"),
 			)
 		})
