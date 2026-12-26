@@ -195,13 +195,12 @@ func TestComplemauAppserviceRegistrationLoginAndMSC4190Devices(t *testing.T) {
 
 	t.Run("login rejects never registered namespaced user", func(t *testing.T) {
 		const localpart = "complemau_normal_login_orphan"
-		// Synapse rejects this with 403. Tuwunel reaches device creation, which
-		// rejects the nonexistent user with M_INVALID_PARAM and a 400 response.
+		// The specification names M_FORBIDDEN for a user nobody registered.
 		res := doComplemauAppserviceLogin(t, normalClient, localpart)
 		must.MatchResponse(t, res, match.HTTPResponse{
-			StatusCode: http.StatusBadRequest,
+			StatusCode: http.StatusForbidden,
 			JSON: []match.JSON{
-				match.JSONKeyEqual("errcode", "M_INVALID_PARAM"),
+				match.JSONKeyEqual("errcode", "M_FORBIDDEN"),
 			},
 		})
 	})
@@ -223,11 +222,12 @@ func TestComplemauAppserviceRegistrationLoginAndMSC4190Devices(t *testing.T) {
 	t.Run("appservice login requires token", func(t *testing.T) {
 		const localpart = "complemau_normal_login_missing_token"
 		mustRegisterComplemauAppserviceUser(t, normalClient, localpart, false)
+		// MSC2778 asks for M_FORBIDDEN here. Synapse returns 401.
 		res := doComplemauAppserviceLogin(t, unauthenticatedClient, localpart)
 		must.MatchResponse(t, res, match.HTTPResponse{
-			StatusCode: http.StatusUnauthorized,
+			StatusCode: http.StatusForbidden,
 			JSON: []match.JSON{
-				match.JSONKeyEqual("errcode", "M_MISSING_TOKEN"),
+				match.JSONKeyEqual("errcode", "M_FORBIDDEN"),
 			},
 		})
 	})
