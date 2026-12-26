@@ -22,7 +22,7 @@ func TestDeletingDeviceRemovesDeviceLocalNotificationSettings(t *testing.T) {
 
 	t.Log("Alice registers on device 1 and logs in to device 2.")
 	aliceLocalpart := "alice"
-	alicePassword := "hunter2"
+	alicePassword := "hunter2_long"
 	aliceDeviceOne := deployment.Register(t, "hs1", helpers.RegistrationOpts{
 		LocalpartSuffix: aliceLocalpart,
 		Password:        alicePassword,

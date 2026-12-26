@@ -2655,7 +2655,7 @@ func TestPartialStateJoin(t *testing.T) {
 		) {
 			alice = deployment.Register(t, "hs1", helpers.RegistrationOpts{
 				LocalpartSuffix: aliceLocalpart,
-				Password:        "secret",
+				Password:        "superuser",
 			})
 
 			userDevicesQueryChannel = make(chan string, 1)
@@ -3442,7 +3442,7 @@ func TestPartialStateJoin(t *testing.T) {
 		// Alice begins a partial join to a room.
 		alice := deployment.Register(t, "hs1", helpers.RegistrationOpts{
 			LocalpartSuffix: "t40alice",
-			Password:        "secret",
+			Password:        "superuser",
 		})
 		server := createTestServer(t, deployment)
 		cancel := server.Listen()
@@ -3494,7 +3494,7 @@ func TestPartialStateJoin(t *testing.T) {
 		// Alice begins a partial join to a room.
 		alice := deployment.Register(t, "hs1", helpers.RegistrationOpts{
 			LocalpartSuffix: "t41alice",
-			Password:        "secret",
+			Password:        "superuser",
 		})
 		server := createTestServer(t, deployment)
 		cancel := server.Listen()
